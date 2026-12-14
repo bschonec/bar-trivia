@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block body %}
+<div class="topline"><div><h1>{{game.name}}</h1><p class="muted">Host console · {{game.format}} format · {{game.scoring}} scoring</p></div>
+<a class="button" target="_blank" href="/game/{{game.id}}/tv">Open TV display ↗</a></div>
+<div class="grid">
+<section class="panel"><h2>Teams <small>({{teams|length}})</small></h2>
+<form method="post" action="/game/{{game.id}}/team" class="inline"><input name="name" placeholder="New team name" required><button>Add team</button></form>
+<ol class="teamlist">{% for t in teams %}<li><span><b>{{t.name}}</b><small>{{t.total}} points</small></span>
+<form method="post" action="/game/{{game.id}}/score/{{t.id}}/adjust" class="inline compact"><input name="points" type="number" placeholder="+/-" required><button class="secondary">Adjust</button></form></li>{% endfor %}</ol>
+</section>
+<section class="panel"><h2>Start a round</h2><form method="post" action="/game/{{game.id}}/round">
+<label>Question from database</label><select name="question_id"><option value="">— Choose saved question —</option>{% for q in questions %}<option value="{{q.id}}">{{q.category}} · {{q.question}}</option>{% endfor %}</select>
+<label>Or enter a one-off question</label><input name="custom_question" placeholder="Optional custom question">
+<div class="inline"><select name="format"><option value="all">All teams answer</option><option value="traditional">Traditional team turns</option></select>
+<select name="scoring"><option value="survey">Survey points</option><option value="manual">Host-awarded points</option><option value="both">Both</option></select></div><button>Start round</button></form>
+</section></div>
+{% if active_round %}
+<section class="panel current"><div class="topline"><div><span class="eyebrow">ROUND {{active_round.round_number}}</span><h2>{{active_round.question_text}}</h2></div><span class="pill">{{active_round.scoring}} scoring · {{active_round.strikes}} / 3 strikes</span></div>
+<div class="answergrid">{% for a in answers %}<div class="answercard {% if a.revealed %}revealed{% endif %}">
+<div><b>{{loop.index}}</b> {% if a.revealed %}{{a.answer_text}}{% else %}HIDDEN ANSWER{% endif %}{% if a.awarded %}<small class="awarded-tag"> · POINTS AWARDED</small>{% endif %}</div><strong>{% if a.revealed %}{{a.points}}{% else %}•••{% endif %}</strong>
+<form method="post" action="/round/{{active_round.id}}/reveal/{{a.id}}"><button class="secondary small">{% if a.revealed %}Hide{% else %}Reveal{% endif %}</button></form>
+{% if a.revealed and not a.awarded %}<form method="post" action="/round/{{active_round.id}}/award-answer" class="inline awardform"><input type="hidden" name="answer_id" value="{{a.id}}"><select name="team_id" required><option value="">Award to team…</option>{% for t in teams %}<option value="{{t.id}}">{{t.name}}</option>{% endfor %}</select><button class="small">Award {{a.points}}</button></form>{% endif %}</div>{% endfor %}</div>
+<div class="inline actions"><form method="post" action="/round/{{active_round.id}}/strike"><button class="danger">Add strike ({{active_round.strikes}}/3)</button></form><form method="post" action="/round/{{active_round.id}}/reset-strikes"><button class="secondary">Reset strikes</button></form><form method="post" action="/round/{{active_round.id}}/reveal-all"><button class="secondary">Reveal all</button></form>
+<form method="post" action="/round/{{active_round.id}}/hide-all"><button class="secondary">Hide all</button></form>
+<form method="post" action="/round/{{active_round.id}}/close"><button class="danger">Close round</button></form></div>
+<h3>Steal the round pot</h3><p class="muted">Awards the sum of all answer values to the selected team and closes this round.</p><form method="post" action="/round/{{active_round.id}}/steal" class="inline" onsubmit="return confirm('Award the full round pot and close this round?')"><select name="team_id" required><option value="">Stealing team…</option>{% for t in teams %}<option value="{{t.id}}">{{t.name}}</option>{% endfor %}</select><button class="danger">Award steal</button></form>
+<h3>Host awards / manual scoring</h3><form method="post" action="/game/{{game.id}}/award" class="inline">
+<select name="team_id" required><option value="">Choose team</option>{% for t in teams %}<option value="{{t.id}}">{{t.name}}</option>{% endfor %}</select>
+<input name="points" type="number" placeholder="Points (+ or -)" required><input name="note" placeholder="Reason / answer"><button>Award points</button></form>
+<form method="post" action="/round/{{active_round.id}}/add-answer" class="inline addanswer"><input name="answer" placeholder="Add answer to this round"><input name="points" type="number" placeholder="Points" value="0"><button class="secondary">Add answer</button></form>
+</section>
+{% else %}<section class="panel"><p>No active round. Start one above.</p></section>{% endif %}
+<div class="grid"><section class="panel"><h2>Leaderboard</h2><ol class="leaderboard">{% for t in teams %}<li><span>{{t.name}}</span><b>{{t.total}}</b></li>{% else %}<p>Add teams to begin.</p>{% endfor %}</ol></section>
+<section class="panel"><h2>Recent scoring activity</h2>{% for h in history %}<p>{{h.team_name}}: <b>{{h.points}} pts</b> <small>Round {{h.round_number}} · {{h.note}}</small></p>{% else %}<p>No awards yet.</p>{% endfor %}</section></div>
+<form method="post" action="/game/{{game.id}}/close" onsubmit="return confirm('Close this game?')"><button class="danger">End game</button></form>
+{% endblock %}

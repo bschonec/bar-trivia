@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<h1>Edit survey question</h1><section class="panel"><form method="post" action="/question/save">
+<input type="hidden" name="id" value="{{q.id}}"><div class="inline"><input name="category" value="{{q.category}}" placeholder="Category"><input name="question" value="{{q.question}}" required></div>
+<div id="answers">{% for a in answers %}<div class="inline answeredit"><input name="answer[]" value="{{a.answer}}" placeholder="Answer"><input name="points[]" type="number" value="{{a.points}}" placeholder="Points"></div>{% endfor %}</div>
+<button type="button" class="secondary" onclick="addAnswer()">Add answer</button> <button>Save changes</button></form></section>
+<script>function addAnswer(){let d=document.createElement('div');d.className='inline answeredit';d.innerHTML='<input name="answer[]" placeholder="Answer"><input name="points[]" type="number" placeholder="Points" value="0">';document.getElementById('answers').appendChild(d);}</script>
+{% endblock %}
