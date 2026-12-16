@@ -79,14 +79,42 @@ def init_db():
             team_id INTEGER NOT NULL REFERENCES teams(id), question_id INTEGER REFERENCES questions(id) ON DELETE SET NULL,
             answer_text TEXT NOT NULL, answer_key TEXT NOT NULL, points INTEGER NOT NULL,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(round_id,team_id,answer_key))""")
-        for table, column, definition in [("questions", "answer_limit", "INTEGER NOT NULL DEFAULT 0"), ("games", "tv_view", "TEXT NOT NULL DEFAULT 'answers'"), ("rounds", "strikes", "INTEGER NOT NULL DEFAULT 0"), ("round_answers", "awarded", "INTEGER NOT NULL DEFAULT 0")]:
+        c.execute("CREATE TABLE IF NOT EXISTS answer_aliases(question_id INTEGER REFERENCES questions(id) ON DELETE CASCADE, alias_key TEXT, target_key TEXT, PRIMARY KEY(question_id,alias_key))")
+        for table, column, definition in [("rounds", "tv_answer_limit", "INTEGER"), ("round_answers", "dynamic_points", "INTEGER NOT NULL DEFAULT 0"), ("rounds", "max_answers", "INTEGER NOT NULL DEFAULT 0"), ("games", "max_answers", "INTEGER NOT NULL DEFAULT 0"), ("questions", "display_order", "INTEGER NOT NULL DEFAULT 0"), ("questions", "answer_limit", "INTEGER NOT NULL DEFAULT 0"), ("games", "tv_view", "TEXT NOT NULL DEFAULT 'answers'"), ("rounds", "strikes", "INTEGER NOT NULL DEFAULT 0"), ("round_answers", "awarded", "INTEGER NOT NULL DEFAULT 0")]:
             try: c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
             except sqlite3.OperationalError: pass
-init_db()
+        # Legacy rounds did not persist the override; recover the saved question limit.
+        c.execute("UPDATE rounds SET tv_answer_limit=COALESCE((SELECT answer_limit FROM questions WHERE id=rounds.question_id),0) WHERE tv_answer_limit IS NULL")
+def ensure_board_answer(c, round_id, label):
+    slots = c.execute("SELECT * FROM round_answers WHERE round_id=?", (round_id,)).fetchall()
+    if not any(answer_key(a["answer_text"]) == answer_key(label) for a in slots):
+        order = max((a["sort_order"] for a in slots), default=-1) + 1
+        c.execute("INSERT INTO round_answers(round_id,answer_text,points,sort_order,dynamic_points) VALUES(?,?,0,?,1)", (round_id,label,order))
+
+def refresh_dynamic_points(c, r, key):
+    slot=next((a for a in c.execute("SELECT * FROM round_answers WHERE round_id=? ",(r["id"],)) if answer_key(a["answer_text"])==key),None)
+    if not slot: return
+    rows=c.execute("SELECT * FROM team_responses WHERE round_id=? AND answer_key=? ORDER BY id",(r["id"],key)).fetchall()
+    qid=c.execute("SELECT question_id FROM rounds WHERE id=?",(r["id"],)).fetchone()[0]
+    value=next((a["points"] for a in c.execute("SELECT * FROM answers WHERE question_id=?",(qid,)) if answer_key(a["answer"])==key),len(rows))
+    c.execute("UPDATE round_answers SET points=?,awarded=? WHERE id=?",(value,int(bool(rows) and r["format"]=="traditional" and r["scoring"] in ("survey","both")),slot["id"]))
+    for i,row in enumerate(rows):
+        target=value if r["scoring"] in ("survey","both") and (r["format"]!="traditional" or i==0) else 0
+        delta=target-row["points"]
+        if delta:
+            c.execute("UPDATE team_responses SET points=? WHERE id=?",(target,row["id"]))
+            c.execute("UPDATE teams SET total=total+? WHERE id=?",(delta,row["team_id"]))
+            c.execute("INSERT INTO scores(game_id,round_id,team_id,points,note) VALUES(?,?,?,?,?)",(r["game_id"],r["id"],row["team_id"],delta,"Live answer popularity: "+row["answer_text"]))
 
 def parse_limit(value):
     try: return max(0, int(value or 0))
     except (ValueError, TypeError): return 0
+
+def tv_ranked_answers(c, round_id):
+    r = c.execute("SELECT tv_answer_limit FROM rounds WHERE id=?", (round_id,)).fetchone()
+    if not r: return []
+    rows = c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id", (round_id,)).fetchall()
+    return rows[:r["tv_answer_limit"]] if r["tv_answer_limit"] else rows
 
 def current_game():
     with db() as c:
@@ -96,7 +124,7 @@ def current_game():
 def index():
     game = current_game()
     with db() as c:
-        questions = c.execute("SELECT q.*, COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.category,q.id DESC").fetchall()
+        questions = c.execute("SELECT q.*, COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.display_order,q.id").fetchall()
         games = c.execute("SELECT * FROM games ORDER BY id DESC LIMIT 15").fetchall()
     return render_template("index.html", game=game, questions=questions, games=games)
 
@@ -109,7 +137,7 @@ def new_game():
         c.execute("UPDATE games SET status='closed' WHERE status='active'")
         cur = c.execute("INSERT INTO games(name,format,scoring) VALUES(?,?,?)",(name,fmt,scoring))
         gid = cur.lastrowid
-    return redirect(url_for("host", game_id=gid))
+    return redirect(url_for("team_setup", game_id=gid))
 
 @app.route("/game/<int:game_id>")
 def host(game_id):
@@ -117,13 +145,13 @@ def host(game_id):
         game = c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
         teams = c.execute("SELECT * FROM teams WHERE game_id=? ORDER BY total DESC,name",(game_id,)).fetchall()
         rounds = c.execute("SELECT * FROM rounds WHERE game_id=? ORDER BY round_number DESC",(game_id,)).fetchall()
-        questions = c.execute("SELECT * FROM questions ORDER BY category,question").fetchall()
+        questions = c.execute("SELECT * FROM questions ORDER BY display_order,id").fetchall()
         active_round = c.execute("SELECT * FROM rounds WHERE game_id=? AND status='active' ORDER BY round_number DESC LIMIT 1",(game_id,)).fetchone()
         answers = []
         choices = []
         responses = []
         if active_round:
-            answers = c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id",(active_round["id"],)).fetchall()
+            answers = tv_ranked_answers(c, active_round["id"])
             choices = c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY points DESC,sort_order,id",(active_round["question_id"],)).fetchall()
             responses = c.execute("SELECT tr.*,t.name team_name FROM team_responses tr JOIN teams t ON t.id=tr.team_id WHERE round_id=? ORDER BY tr.id DESC",(active_round["id"],)).fetchall()
         history = c.execute("""SELECT s.*,t.name team_name,r.round_number FROM scores s
@@ -135,18 +163,33 @@ def host(game_id):
 
 @app.route("/game/<int:game_id>/team", methods=["POST"])
 def add_team(game_id):
-    name=request.form.get("name","").strip()
-    if name:
-        try:
-            with db() as c: c.execute("INSERT INTO teams(game_id,name) VALUES(?,?)",(game_id,name))
-        except sqlite3.IntegrityError:
-            flash("That team name already exists in this game.")
-    return redirect(url_for("host",game_id=game_id))
+    name=request.form.get("name", "").strip()
+    with db() as c:
+        if not c.execute("SELECT 1 FROM games WHERE id=?", (game_id,)).fetchone(): return "Game not found",404
+        if not name: flash("Enter a team name.")
+        elif c.execute("SELECT 1 FROM teams WHERE game_id=? AND lower(name)=lower(?)", (game_id,name)).fetchone(): flash("That team name already exists in this game.")
+        else: c.execute("INSERT INTO teams(game_id,name) VALUES(?,?)", (game_id,name))
+    return redirect(url_for("team_setup",game_id=game_id))
 
-@app.route("/game/<int:game_id>/team/<int:team_id>/delete", methods=["POST"])
+@app.post("/game/<int:game_id>/team/<int:team_id>/rename")
+def rename_team(game_id,team_id):
+    name=request.form.get("name", "").strip()
+    with db() as c:
+        if not c.execute("SELECT 1 FROM teams WHERE id=? AND game_id=?", (team_id,game_id)).fetchone(): return "Team not found",404
+        if not name: flash("Enter a team name.")
+        elif c.execute("SELECT 1 FROM teams WHERE game_id=? AND id<>? AND lower(name)=lower(?)", (game_id,team_id,name)).fetchone(): flash("That team name already exists in this game.")
+        else: c.execute("UPDATE teams SET name=? WHERE id=? AND game_id=?", (name,team_id,game_id))
+    return redirect(url_for("team_setup",game_id=game_id,focus_team=team_id))
+
+@app.post("/game/<int:game_id>/team/<int:team_id>/delete")
 def delete_team(game_id,team_id):
-    with db() as c: c.execute("DELETE FROM teams WHERE id=? AND game_id=?",(team_id,game_id))
-    return redirect(url_for("host",game_id=game_id))
+    with db() as c:
+        t=c.execute("SELECT * FROM teams WHERE id=? AND game_id=?",(team_id,game_id)).fetchone()
+        if not t: return "Team not found",404
+        if t["total"] or c.execute("SELECT 1 FROM team_responses WHERE team_id=? UNION ALL SELECT 1 FROM scores WHERE team_id=?",(team_id,team_id)).fetchone():
+            flash("Cannot delete a team with scores or saved responses. You can rename it instead.")
+        else: c.execute("DELETE FROM teams WHERE id=? AND game_id=?",(team_id,game_id))
+    return redirect(url_for("team_setup",game_id=game_id))
 
 @app.route("/game/<int:game_id>/round", methods=["POST"])
 def new_round(game_id):
@@ -169,10 +212,14 @@ def new_round(game_id):
             qtext=custom
             qid=c.execute("INSERT INTO questions(question,category) VALUES(?,?)",(custom,"Custom")).lastrowid
             ans=[]
+            limit=parse_limit(request.form.get("answer_limit"))
         else:
             return redirect(url_for("host",game_id=game_id))
-        cur=c.execute("INSERT INTO rounds(game_id,question_id,round_number,question_text,scoring,format) VALUES(?,?,?,?,?,?)",
-                      (game_id,qid or None,prev+1,qtext,scoring,fmt))
+        c.execute("UPDATE rounds SET status='closed' WHERE game_id=? AND status='active'",(game_id,))
+        maximum=parse_limit(request.form.get("max_answers"))
+        c.execute("UPDATE games SET max_answers=? WHERE id=?",(maximum,game_id))
+        cur=c.execute("INSERT INTO rounds(game_id,question_id,round_number,question_text,scoring,format,max_answers,tv_answer_limit) VALUES(?,?,?,?,?,?,?,?)",
+                      (game_id,qid or None,prev+1,qtext,scoring,fmt,maximum,limit))
         rid=cur.lastrowid
         for a in ans:
             c.execute("INSERT INTO round_answers(round_id,answer_text,points,sort_order) VALUES(?,?,?,?)",
@@ -182,35 +229,67 @@ def new_round(game_id):
 @app.route("/round/<int:round_id>/reveal/<int:answer_id>", methods=["POST"])
 def reveal(round_id,answer_id):
     with db() as c:
+        if answer_id not in {a["id"] for a in tv_ranked_answers(c, round_id)}:
+            return redirect((request.referrer or url_for("index")).split("#", 1)[0] + "#reveal-controls")
         c.execute("UPDATE round_answers SET revealed=CASE revealed WHEN 0 THEN 1 ELSE 0 END WHERE id=? AND round_id=?",(answer_id,round_id))
-    return redirect(request.referrer or url_for("index"))
+    return redirect((request.referrer or url_for("index")).split("#", 1)[0] + "#reveal-controls")
 
 @app.route("/round/<int:round_id>/reveal-all", methods=["POST"])
 def reveal_all(round_id):
-    with db() as c: c.execute("UPDATE round_answers SET revealed=1 WHERE round_id=?",(round_id,))
-    return redirect(request.referrer or url_for("index"))
+    with db() as c:
+        c.executemany("UPDATE round_answers SET revealed=1 WHERE id=? AND round_id=?", [(a["id"], round_id) for a in tv_ranked_answers(c, round_id)])
+    return redirect((request.referrer or url_for("index")).split("#", 1)[0] + "#reveal-controls")
 
 @app.route("/round/<int:round_id>/hide-all", methods=["POST"])
 def hide_all(round_id):
-    with db() as c: c.execute("UPDATE round_answers SET revealed=0 WHERE round_id=?",(round_id,))
-    return redirect(request.referrer or url_for("index"))
+    with db() as c:
+        c.executemany("UPDATE round_answers SET revealed=0 WHERE id=? AND round_id=?", [(a["id"], round_id) for a in tv_ranked_answers(c, round_id)])
+    return redirect((request.referrer or url_for("index")).split("#", 1)[0] + "#reveal-controls")
 
 @app.route("/round/<int:round_id>/add-answer", methods=["POST"])
 def add_round_answer(round_id):
-    answer=request.form.get("answer","").strip()
-    points=int(request.form.get("points",0) or 0)
-    if answer:
-        with db() as c:
-            n=c.execute("SELECT COUNT(*) n FROM round_answers WHERE round_id=?",(round_id,)).fetchone()["n"]
-            c.execute("INSERT INTO round_answers(round_id,answer_text,points,sort_order) VALUES(?,?,?,?)",(round_id,answer,points,n))
-    return redirect(request.referrer or url_for("index"))
+    answer=" ".join(request.form.get("answer", "").split())
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r=c.execute("SELECT * FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()
+        if not r: return "Round not active",400
+        if answer:
+            qid=r["question_id"]
+            if not qid:
+                qid=c.execute("INSERT INTO questions(question,category) VALUES(?,?)",(r["question_text"],"Custom")).lastrowid
+                c.execute("UPDATE rounds SET question_id=? WHERE id=?",(qid,round_id))
+            key=answer_key(answer)
+            alias=c.execute("SELECT target_key FROM answer_aliases WHERE question_id=? AND alias_key=?",(qid,key)).fetchone()
+            if alias: key=alias["target_key"]
+            choices=c.execute("SELECT * FROM answers WHERE question_id=?",(qid,)).fetchall()
+            match = next((a for a in choices if answer_key(a["answer"])==key), None)
+            if not match:
+                c.execute("INSERT INTO answers(question_id,answer,points,sort_order) VALUES(?,?,0,?)",(qid,answer,len(choices)))
+                flash("Answer added. Drag teams onto it to record responses.")
+            else: flash("Answer already available in the scoring section.")
+            ensure_board_answer(c, round_id, match["answer"] if match else answer)
+            refresh_dynamic_points(c,r,answer_key(match["answer"] if match else answer))
+        else: flash("Enter an answer first.")
+    return redirect(url_for("host",game_id=r["game_id"])+"#assign-controls")
 
 def answer_key(value):
     return " ".join(value.split()).casefold()
 
+@app.route("/round/<int:round_id>/max-answers", methods=["POST"])
+def set_max_answers(round_id):
+    maximum=parse_limit(request.form.get("max_answers"))
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r=c.execute("SELECT * FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()
+        if not r: return "Round not active",400
+        c.execute("UPDATE rounds SET max_answers=? WHERE id=?",(maximum,round_id))
+        c.execute("UPDATE games SET max_answers=? WHERE id=?",(maximum,r["game_id"]))
+    return redirect(url_for("host",game_id=r["game_id"]))
+
 @app.route("/round/<int:round_id>/submit-answer", methods=["POST"])
 def submit_answer(round_id):
     team_id=request.form.get("team_id",type=int)
+    moving=request.form.get("response_id",type=int)
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         r=c.execute("SELECT * FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()
@@ -218,6 +297,12 @@ def submit_answer(round_id):
         dest=url_for("host",game_id=r["game_id"],team=team_id)
         t=c.execute("SELECT * FROM teams WHERE id=? AND game_id=?",(team_id,r["game_id"])).fetchone()
         if not t: return "Invalid team",400
+        count=c.execute("SELECT COUNT(*) FROM team_responses WHERE round_id=? AND team_id=?",(round_id,team_id)).fetchone()[0]
+        old=c.execute("SELECT * FROM team_responses WHERE id=? AND round_id=? AND team_id=?",(moving,round_id,team_id)).fetchone() if moving else None
+        if moving and not old: return "Invalid response",400
+        if not old and r["max_answers"] and count>=r["max_answers"]:
+            flash("Maximum answers reached for this team.")
+            return redirect(dest)
         qid=r["question_id"]
         if not qid:
             qid=c.execute("INSERT INTO questions(question,category) VALUES(?,?)",(r["question_text"],"Custom")).lastrowid
@@ -231,15 +316,19 @@ def submit_answer(round_id):
             raw=match["answer"]
         if not raw: return "Answer required",400
         key=answer_key(raw)
+        alias=c.execute("SELECT target_key FROM answer_aliases WHERE question_id=? AND alias_key=?",(qid,key)).fetchone()
+        if alias: key=alias["target_key"]
         match=next((a for a in choices if answer_key(a["answer"])==key),None)
+        if old and old["answer_key"]==key: return redirect(dest)
         if c.execute("SELECT 1 FROM team_responses WHERE round_id=? AND team_id=? AND answer_key=?",(round_id,team_id,key)).fetchone():
             flash("That team already submitted this answer.")
             return redirect(dest)
+        if old: undo_response(c,r,old)
         board=c.execute("SELECT * FROM round_answers WHERE round_id=?",(round_id,)).fetchall()
         slot=next((a for a in board if answer_key(a["answer_text"])==key),None)
-        pts=slot["points"] if slot and r["scoring"] in ("survey","both") else 0
-        if r["format"]=="traditional" and slot and slot["awarded"]: pts=0
+        pts=0
         label=match["answer"] if match else raw
+        ensure_board_answer(c, round_id, label)
         c.execute("INSERT INTO team_responses(round_id,team_id,question_id,answer_text,answer_key,points) VALUES(?,?,?,?,?,?)",(round_id,team_id,qid,label,key,pts))
         if match: c.execute("UPDATE answers SET points=points+1 WHERE id=?",(match["id"],))
         else: c.execute("INSERT INTO answers(question_id,answer,points,sort_order) VALUES(?,?,1,?)",(qid,label,len(choices)))
@@ -247,8 +336,38 @@ def submit_answer(round_id):
             c.execute("INSERT INTO scores(game_id,round_id,team_id,points,note) VALUES(?,?,?,?,?)",(r["game_id"],round_id,team_id,pts,"Survey answer: "+label))
             c.execute("UPDATE teams SET total=total+? WHERE id=?",(pts,team_id))
             if r["format"]=="traditional": c.execute("UPDATE round_answers SET awarded=1 WHERE id=?",(slot["id"],))
+        refresh_dynamic_points(c,r,key)
+        pts=c.execute("SELECT points FROM team_responses WHERE round_id=? AND team_id=? AND answer_key=?",(round_id,team_id,key)).fetchone()[0]
         flash(f"{t['name']}: {label} — {pts} points. Response saved.")
     return redirect(dest)
+
+def undo_response(c,r,old):
+    key=old["answer_key"]
+    alias=c.execute("SELECT target_key FROM answer_aliases WHERE question_id=? AND alias_key=?",(old["question_id"],key)).fetchone()
+    if alias: key=alias["target_key"]
+    choices=c.execute("SELECT * FROM answers WHERE question_id=?",(old["question_id"],)).fetchall()
+    match=next((a for a in choices if answer_key(a["answer"])==key),None)
+    if match: c.execute("UPDATE answers SET points=MAX(0,points-1) WHERE id=?",(match["id"],))
+    pts=old["points"]
+    if pts:
+        c.execute("UPDATE teams SET total=total-? WHERE id=?",(pts,old["team_id"]))
+        c.execute("INSERT INTO scores(game_id,round_id,team_id,points,note) VALUES(?,?,?,?,?)",(r["game_id"],r["id"],old["team_id"],-pts,"Removed answer: "+old["answer_text"]))
+        if r["format"]=="traditional":
+            for slot in c.execute("SELECT * FROM round_answers WHERE round_id=?",(r["id"],)).fetchall():
+                if answer_key(slot["answer_text"])==old["answer_key"]:
+                    c.execute("UPDATE round_answers SET awarded=0 WHERE id=?",(slot["id"],))
+    c.execute("DELETE FROM team_responses WHERE id=?",(old["id"],))
+    refresh_dynamic_points(c,r,old["answer_key"])
+
+@app.post("/round/<int:round_id>/remove-response")
+def remove_response(round_id):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r=c.execute("SELECT * FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()
+        if not r: return "Round not active",400
+        old=c.execute("SELECT * FROM team_responses WHERE id=? AND round_id=?",(request.form.get("response_id",type=int),round_id)).fetchone()
+        if old: undo_response(c,r,old)
+    return redirect(url_for("host",game_id=r["game_id"]))
 
 @app.route("/round/<int:round_id>/strike", methods=["POST"])
 def add_strike(round_id):
@@ -319,7 +438,7 @@ def tv(game_id):
         game=c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
         teams=c.execute("SELECT * FROM teams WHERE game_id=? ORDER BY total DESC,name",(game_id,)).fetchall()
         r=c.execute("SELECT * FROM rounds WHERE game_id=? AND status='active' ORDER BY round_number DESC LIMIT 1",(game_id,)).fetchone()
-        answers=c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id",(r["id"],)).fetchall() if r else []
+        answers=tv_ranked_answers(c, r["id"]) if r else []
     if not game: return "Game not found",404
     return render_template("tv.html",game=game,teams=teams,active_round=r,answers=answers)
 
@@ -329,7 +448,7 @@ def api_game(game_id):
         game=c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
         teams=c.execute("SELECT name,total FROM teams WHERE game_id=? ORDER BY total DESC,name",(game_id,)).fetchall()
         r=c.execute("SELECT * FROM rounds WHERE game_id=? AND status='active' ORDER BY round_number DESC LIMIT 1",(game_id,)).fetchone()
-        answers=c.execute("SELECT answer_text,points,revealed FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id",(r["id"],)).fetchall() if r else []
+        answers=[{k:a[k] for k in ("id","answer_text","points","revealed")} for a in tv_ranked_answers(c, r["id"])] if r else []
     return jsonify({"game":dict(game) if game else None,"teams":[dict(x) for x in teams],
                     "round":dict(r) if r else None,"answers":[dict(x) for x in answers]})
 
@@ -343,7 +462,7 @@ def history_page():
 @app.route("/database")
 def database():
     with db() as c:
-        questions=c.execute("SELECT q.*,COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.category,q.question").fetchall()
+        questions=c.execute("SELECT q.*,COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.display_order,q.id").fetchall()
     return render_template("database.html",questions=questions)
 
 @app.route("/question/save", methods=["POST"])
@@ -429,6 +548,73 @@ def sample_excel():
     out=io.BytesIO(); wb.save(out); out.seek(0)
     return send_file(out,as_attachment=True,download_name="survey_import_template.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.route("/game/<int:game_id>/teams")
+def team_setup(game_id):
+    with db() as c:
+        game=c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
+        teams=c.execute("SELECT * FROM teams WHERE game_id=? ORDER BY id",(game_id,)).fetchall()
+    if not game: return "Game not found",404
+    return render_template("teams.html",game=game,teams=teams,
+                           focus_team=request.args.get("focus_team",type=int))
+
+@app.post("/question/order")
+def question_order():
+    ids=request.get_json().get("ids",[])
+    with db() as c:
+        for i,qid in enumerate(ids): c.execute("UPDATE questions SET display_order=? WHERE id=?",(i+1,int(qid)))
+    return jsonify(ok=True)
+
+def response_rows(c):
+    return c.execute("""SELECT tr.*, t.name team_name, g.name game_name, r.question_text, r.round_number
+        FROM team_responses tr JOIN teams t ON t.id=tr.team_id JOIN rounds r ON r.id=tr.round_id
+        JOIN games g ON g.id=r.game_id ORDER BY tr.id DESC""").fetchall()
+
+@app.get("/responses")
+def response_history():
+    with db() as c:
+        rows=response_rows(c)
+        questions=c.execute("SELECT * FROM questions ORDER BY display_order,id").fetchall()
+        answers=c.execute("SELECT * FROM answers ORDER BY points DESC,id").fetchall()
+    return render_template("responses.html",rows=rows,questions=questions,answers=answers)
+
+@app.post("/responses/merge")
+def merge_answers():
+    source=request.form.get("source",type=int); target=request.form.get("target",type=int)
+    with db() as c:
+        a=c.execute("SELECT * FROM answers WHERE id=?",(source,)).fetchone()
+        b=c.execute("SELECT * FROM answers WHERE id=?",(target,)).fetchone()
+        if not a or not b or source==target or a["question_id"]!=b["question_id"]:
+            flash("Choose two different answers to the same question.")
+        else:
+            # Keep historical submissions and awarded scores unchanged.
+            c.execute("UPDATE answers SET points=points+? WHERE id=?",(a["points"],target))
+            c.execute("DELETE FROM answers WHERE id=?",(source,))
+            c.execute("INSERT OR REPLACE INTO answer_aliases(question_id,alias_key,target_key) VALUES(?,?,?)",(a["question_id"],answer_key(a["answer"]),answer_key(b["answer"])))
+            c.execute("UPDATE answer_aliases SET target_key=? WHERE question_id=? AND target_key=?",(answer_key(b["answer"]),a["question_id"],answer_key(a["answer"])))
+            flash("Answers merged; original response history preserved.")
+    return redirect(url_for("response_history"))
+
+@app.get("/responses/export")
+def export_responses():
+    wb=Workbook(); ws=wb.active; ws.title="Team responses"
+    ws.append(["Game","Round","Question","Team","Answer","Points awarded","Timestamp"])
+    with db() as c:
+        for r in response_rows(c): ws.append([r[k] for k in ("game_name","round_number","question_text","team_name","answer_text","points","created_at")])
+    out=io.BytesIO(); wb.save(out); out.seek(0)
+    return send_file(out,as_attachment=True,download_name="team_responses.xlsx")
+
+init_db()
+# Recover responses already recorded by earlier versions in active rounds.
+with db() as c:
+    c.execute("BEGIN IMMEDIATE")
+    c.execute("UPDATE round_answers SET dynamic_points=1 WHERE points=0 AND round_id IN (SELECT id FROM rounds WHERE status='active')")
+    for response in c.execute("SELECT tr.round_id,tr.answer_text FROM team_responses tr JOIN rounds r ON r.id=tr.round_id WHERE r.status='active' ORDER BY tr.id").fetchall():
+        ensure_board_answer(c,response["round_id"],response["answer_text"])
+    for r in c.execute("SELECT * FROM rounds WHERE status='active'").fetchall():
+        for slot in c.execute("SELECT * FROM round_answers WHERE round_id=? ",(r["id"],)).fetchall():
+            refresh_dynamic_points(c,r,answer_key(slot["answer_text"]))
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
