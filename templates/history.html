@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block body %}
+<h1>Game history</h1><p class="lead">Completed and active games, with saved team totals and final rankings.</p>
+{% for g in games %}<section class="panel"><div class="topline"><div><h2>{{g.name}}</h2><small>{{g.created_at}} · {{g.status}}</small></div><a class="button secondary" href="/game/{{g.id}}">Open game</a></div><ol class="leaderboard">{% for t in details[g.id] %}<li><span>{{t.name}}</span><b>{{t.total}} points</b></li>{% else %}<p>No teams recorded.</p>{% endfor %}</ol></section>{% else %}<section class="panel">No saved games yet.</section>{% endfor %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}
+<h1>Bar Feud</h1><p class="lead">Host-operated survey game for bars, restaurants and events.</p>
+<section class="panel"><h2>Start a new game</h2><form method="post" action="/game/new" class="inline">
+<input name="name" placeholder="Game night name" value="Bar Trivia Night">
+<select name="format"><option value="all">All teams answer</option><option value="traditional">Traditional team turns</option></select>
+<select name="scoring"><option value="survey">Popularity-based survey points</option><option value="manual">Host-awarded points</option><option value="both">Both scoring methods</option></select>
+<button>Start game</button></form></section>
+{% if game %}<section class="panel"><h2>Active game</h2><p>{{game.name}}</p><a class="button" href="/game/{{game.id}}">Open host console</a> <a class="button secondary" target="_blank" href="/game/{{game.id}}/tv">Open TV display</a></section>{% endif %}
+<section class="panel"><h2>Recent games</h2><a href="/history">View full game history →</a>{% if games %}<ul>{% for g in games %}<li><a href="/game/{{g.id}}">{{g.name}}</a> · {{g.status}} · {{g.created_at}}</li>{% endfor %}</ul>{% else %}<p>No games yet.</p>{% endif %}</section>
+{% endblock %}

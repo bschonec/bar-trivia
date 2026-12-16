@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+<h1>{{game.name}} — Manage team names</h1>
+<section class="panel"><h2>Add a team</h2>
+<form method="post" action="{{url_for('add_team',game_id=game.id)}}" class="inline"><input name="name" required {% if not focus_team %}autofocus{% endif %} placeholder="Team name"><button type="submit">Add team</button></form></section>
+<section class="panel"><h2>Teams ({{teams|length}})</h2>
+{% for t in teams %}<div class="inline" style="flex-wrap:wrap;margin-bottom:12px">
+<form method="post" action="{{url_for('rename_team',game_id=game.id,team_id=t.id)}}" class="inline"><input name="name" value="{{t.name}}" required id="team-name-{{t.id}}" {% if focus_team==t.id %}autofocus{% endif %} aria-label="Team name"><button type="submit">Save name</button></form>
+<span>{{t.total}} points</span>
+<form method="post" action="{{url_for('delete_team',game_id=game.id,team_id=t.id)}}" onsubmit="return confirm('Remove this team?')"><button type="submit" class="danger">Remove</button></form></div>
+{% else %}<p>No teams yet. Add your first team above.</p>{% endfor %}
+<a class="button" href="{{url_for('host',game_id=game.id)}}">Continue to host console</a></section>
+<script>
+(() => {
+  const field = document.querySelector('input[id^="team-name-"][autofocus]');
+  if (field) {
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollIntoView({block: 'nearest'});
+  }
+})();
+</script>
+{% endblock %}
