@@ -74,12 +74,19 @@ def init_db():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
         """)
-        for table, column, definition in [("rounds", "strikes", "INTEGER NOT NULL DEFAULT 0"), ("round_answers", "awarded", "INTEGER NOT NULL DEFAULT 0"), ("questions", "display_order", "INTEGER NOT NULL DEFAULT 0")]:
+        c.execute("""CREATE TABLE IF NOT EXISTS team_responses (
+            id INTEGER PRIMARY KEY, round_id INTEGER NOT NULL REFERENCES rounds(id),
+            team_id INTEGER NOT NULL REFERENCES teams(id), question_id INTEGER REFERENCES questions(id) ON DELETE SET NULL,
+            answer_text TEXT NOT NULL, answer_key TEXT NOT NULL, points INTEGER NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(round_id,team_id,answer_key))""")
+        for table, column, definition in [("questions", "answer_limit", "INTEGER NOT NULL DEFAULT 0"), ("games", "tv_view", "TEXT NOT NULL DEFAULT 'answers'"), ("rounds", "strikes", "INTEGER NOT NULL DEFAULT 0"), ("round_answers", "awarded", "INTEGER NOT NULL DEFAULT 0")]:
             try: c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
             except sqlite3.OperationalError: pass
-        # Give existing questions a stable initial order without changing their IDs.
-        c.execute("UPDATE questions SET display_order=id WHERE display_order=0")
 init_db()
+
+def parse_limit(value):
+    try: return max(0, int(value or 0))
+    except (ValueError, TypeError): return 0
 
 def current_game():
     with db() as c:
@@ -89,7 +96,7 @@ def current_game():
 def index():
     game = current_game()
     with db() as c:
-        questions = c.execute("SELECT q.*, COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.display_order,q.id").fetchall()
+        questions = c.execute("SELECT q.*, COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.category,q.id DESC").fetchall()
         games = c.execute("SELECT * FROM games ORDER BY id DESC LIMIT 15").fetchall()
     return render_template("index.html", game=game, questions=questions, games=games)
 
@@ -110,17 +117,21 @@ def host(game_id):
         game = c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
         teams = c.execute("SELECT * FROM teams WHERE game_id=? ORDER BY total DESC,name",(game_id,)).fetchall()
         rounds = c.execute("SELECT * FROM rounds WHERE game_id=? ORDER BY round_number DESC",(game_id,)).fetchall()
-        questions = c.execute("SELECT * FROM questions ORDER BY display_order,id").fetchall()
+        questions = c.execute("SELECT * FROM questions ORDER BY category,question").fetchall()
         active_round = c.execute("SELECT * FROM rounds WHERE game_id=? AND status='active' ORDER BY round_number DESC LIMIT 1",(game_id,)).fetchone()
         answers = []
+        choices = []
+        responses = []
         if active_round:
-            answers = c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY sort_order,id",(active_round["id"],)).fetchall()
+            answers = c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id",(active_round["id"],)).fetchall()
+            choices = c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY points DESC,sort_order,id",(active_round["question_id"],)).fetchall()
+            responses = c.execute("SELECT tr.*,t.name team_name FROM team_responses tr JOIN teams t ON t.id=tr.team_id WHERE round_id=? ORDER BY tr.id DESC",(active_round["id"],)).fetchall()
         history = c.execute("""SELECT s.*,t.name team_name,r.round_number FROM scores s
             JOIN teams t ON t.id=s.team_id JOIN rounds r ON r.id=s.round_id
             WHERE s.game_id=? ORDER BY s.id DESC LIMIT 25""",(game_id,)).fetchall()
     if not game: return "Game not found",404
     return render_template("host.html",game=game,teams=teams,rounds=rounds,questions=questions,
-                           active_round=active_round,answers=answers,history=history)
+                           active_round=active_round,answers=answers,history=history,choices=choices,responses=responses,selected_team=request.args.get("team",type=int))
 
 @app.route("/game/<int:game_id>/team", methods=["POST"])
 def add_team(game_id):
@@ -144,14 +155,19 @@ def new_round(game_id):
     fmt=request.form.get("format","all")
     scoring=request.form.get("scoring","survey")
     with db() as c:
+        c.execute("UPDATE games SET tv_view='answers' WHERE id=?",(game_id,))
         prev=c.execute("SELECT COALESCE(MAX(round_number),0) n FROM rounds WHERE game_id=?",(game_id,)).fetchone()["n"]
         if qid:
             q=c.execute("SELECT * FROM questions WHERE id=?",(qid,)).fetchone()
             if not q: return redirect(url_for("host",game_id=game_id))
             qtext=q["question"]
-            ans=c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY sort_order,id",(qid,)).fetchall()
+            ans=c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY points DESC,sort_order,id",(qid,)).fetchall()
+            override=request.form.get("answer_limit", "").strip()
+            limit=parse_limit(override) if override else q["answer_limit"]
+            if limit: ans=ans[:limit]
         elif custom:
             qtext=custom
+            qid=c.execute("INSERT INTO questions(question,category) VALUES(?,?)",(custom,"Custom")).lastrowid
             ans=[]
         else:
             return redirect(url_for("host",game_id=game_id))
@@ -189,19 +205,50 @@ def add_round_answer(round_id):
             c.execute("INSERT INTO round_answers(round_id,answer_text,points,sort_order) VALUES(?,?,?,?)",(round_id,answer,points,n))
     return redirect(request.referrer or url_for("index"))
 
-@app.route("/round/<int:round_id>/award-answer", methods=["POST"])
-def award_answer(round_id):
-    team_id=int(request.form.get("team_id")); answer_id=int(request.form.get("answer_id"))
+def answer_key(value):
+    return " ".join(value.split()).casefold()
+
+@app.route("/round/<int:round_id>/submit-answer", methods=["POST"])
+def submit_answer(round_id):
+    team_id=request.form.get("team_id",type=int)
     with db() as c:
-        r=c.execute("SELECT game_id FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()
-        a=c.execute("SELECT * FROM round_answers WHERE id=? AND round_id=?",(answer_id,round_id)).fetchone()
-        t=c.execute("SELECT id FROM teams WHERE id=? AND game_id=?",(team_id,r["game_id"])).fetchone() if r else None
-        if r and a and t and not a["awarded"]:
-            pts=int(a["points"])
-            c.execute("INSERT INTO scores(game_id,round_id,team_id,points,note) VALUES(?,?,?,?,?)",(r["game_id"],round_id,team_id,pts,"Survey answer: "+a["answer_text"]))
+        c.execute("BEGIN IMMEDIATE")
+        r=c.execute("SELECT * FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()
+        if not r: return "Round not active",400
+        dest=url_for("host",game_id=r["game_id"],team=team_id)
+        t=c.execute("SELECT * FROM teams WHERE id=? AND game_id=?",(team_id,r["game_id"])).fetchone()
+        if not t: return "Invalid team",400
+        qid=r["question_id"]
+        if not qid:
+            qid=c.execute("INSERT INTO questions(question,category) VALUES(?,?)",(r["question_text"],"Custom")).lastrowid
+            c.execute("UPDATE rounds SET question_id=? WHERE id=?",(qid,round_id))
+        choices=c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY points DESC,id",(qid,)).fetchall()
+        aid=request.form.get("answer_id",type=int)
+        raw=" ".join(request.form.get("answer","").split())
+        if aid:
+            match=next((a for a in choices if a["id"]==aid),None)
+            if not match: return "Invalid answer",400
+            raw=match["answer"]
+        if not raw: return "Answer required",400
+        key=answer_key(raw)
+        match=next((a for a in choices if answer_key(a["answer"])==key),None)
+        if c.execute("SELECT 1 FROM team_responses WHERE round_id=? AND team_id=? AND answer_key=?",(round_id,team_id,key)).fetchone():
+            flash("That team already submitted this answer.")
+            return redirect(dest)
+        board=c.execute("SELECT * FROM round_answers WHERE round_id=?",(round_id,)).fetchall()
+        slot=next((a for a in board if answer_key(a["answer_text"])==key),None)
+        pts=slot["points"] if slot and r["scoring"] in ("survey","both") else 0
+        if r["format"]=="traditional" and slot and slot["awarded"]: pts=0
+        label=match["answer"] if match else raw
+        c.execute("INSERT INTO team_responses(round_id,team_id,question_id,answer_text,answer_key,points) VALUES(?,?,?,?,?,?)",(round_id,team_id,qid,label,key,pts))
+        if match: c.execute("UPDATE answers SET points=points+1 WHERE id=?",(match["id"],))
+        else: c.execute("INSERT INTO answers(question_id,answer,points,sort_order) VALUES(?,?,1,?)",(qid,label,len(choices)))
+        if pts:
+            c.execute("INSERT INTO scores(game_id,round_id,team_id,points,note) VALUES(?,?,?,?,?)",(r["game_id"],round_id,team_id,pts,"Survey answer: "+label))
             c.execute("UPDATE teams SET total=total+? WHERE id=?",(pts,team_id))
-            c.execute("UPDATE round_answers SET awarded=1 WHERE id=?",(answer_id,))
-    return redirect(request.referrer or url_for("index"))
+            if r["format"]=="traditional": c.execute("UPDATE round_answers SET awarded=1 WHERE id=?",(slot["id"],))
+        flash(f"{t['name']}: {label} — {pts} points. Response saved.")
+    return redirect(dest)
 
 @app.route("/round/<int:round_id>/strike", methods=["POST"])
 def add_strike(round_id):
@@ -224,6 +271,7 @@ def award_steal(round_id):
             c.execute("INSERT INTO scores(game_id,round_id,team_id,points,note) VALUES(?,?,?,?,?)",(r["game_id"],round_id,team_id,pot,"Steal - round pot"))
             c.execute("UPDATE teams SET total=total+? WHERE id=?",(pot,team_id))
             c.execute("UPDATE rounds SET status='closed' WHERE id=?",(round_id,))
+            c.execute("UPDATE games SET tv_view='standings' WHERE id=?",(r["game_id"],))
     return redirect(url_for("host",game_id=r["game_id"] if r else 0))
 
 @app.route("/game/<int:game_id>/award", methods=["POST"])
@@ -246,7 +294,9 @@ def adjust_score(game_id,team_id):
 
 @app.route("/round/<int:round_id>/close", methods=["POST"])
 def close_round(round_id):
-    with db() as c: c.execute("UPDATE rounds SET status='closed' WHERE id=?",(round_id,))
+    with db() as c:
+        c.execute("UPDATE rounds SET status='closed' WHERE id=?",(round_id,))
+        c.execute("UPDATE games SET tv_view='standings' WHERE id=(SELECT game_id FROM rounds WHERE id=?)",(round_id,))
     return redirect(request.referrer or url_for("index"))
 
 @app.route("/game/<int:game_id>/close", methods=["POST"])
@@ -254,13 +304,23 @@ def close_game(game_id):
     with db() as c: c.execute("UPDATE games SET status='closed' WHERE id=?",(game_id,))
     return redirect(url_for("index"))
 
+@app.route("/game/<int:game_id>/tv-view", methods=["POST"])
+def tv_view(game_id):
+    view=request.form.get("view")
+    if view not in ("answers", "standings"):
+        return "Invalid display view",400
+    with db() as c:
+        c.execute("UPDATE games SET tv_view=? WHERE id=?",(view,game_id))
+    return redirect(url_for("host",game_id=game_id))
+
 @app.route("/game/<int:game_id>/tv")
 def tv(game_id):
     with db() as c:
         game=c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
         teams=c.execute("SELECT * FROM teams WHERE game_id=? ORDER BY total DESC,name",(game_id,)).fetchall()
         r=c.execute("SELECT * FROM rounds WHERE game_id=? AND status='active' ORDER BY round_number DESC LIMIT 1",(game_id,)).fetchone()
-        answers=c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY sort_order,id",(r["id"],)).fetchall() if r else []
+        answers=c.execute("SELECT * FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id",(r["id"],)).fetchall() if r else []
+    if not game: return "Game not found",404
     return render_template("tv.html",game=game,teams=teams,active_round=r,answers=answers)
 
 @app.route("/api/game/<int:game_id>")
@@ -269,7 +329,7 @@ def api_game(game_id):
         game=c.execute("SELECT * FROM games WHERE id=?",(game_id,)).fetchone()
         teams=c.execute("SELECT name,total FROM teams WHERE game_id=? ORDER BY total DESC,name",(game_id,)).fetchall()
         r=c.execute("SELECT * FROM rounds WHERE game_id=? AND status='active' ORDER BY round_number DESC LIMIT 1",(game_id,)).fetchone()
-        answers=c.execute("SELECT answer_text,points,revealed FROM round_answers WHERE round_id=? ORDER BY sort_order,id",(r["id"],)).fetchall() if r else []
+        answers=c.execute("SELECT answer_text,points,revealed FROM round_answers WHERE round_id=? ORDER BY points DESC,sort_order,id",(r["id"],)).fetchall() if r else []
     return jsonify({"game":dict(game) if game else None,"teams":[dict(x) for x in teams],
                     "round":dict(r) if r else None,"answers":[dict(x) for x in answers]})
 
@@ -283,7 +343,7 @@ def history_page():
 @app.route("/database")
 def database():
     with db() as c:
-        questions=c.execute("SELECT q.*,COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.display_order,q.id").fetchall()
+        questions=c.execute("SELECT q.*,COUNT(a.id) answer_count FROM questions q LEFT JOIN answers a ON a.question_id=q.id GROUP BY q.id ORDER BY q.category,q.question").fetchall()
     return render_template("database.html",questions=questions)
 
 @app.route("/question/save", methods=["POST"])
@@ -292,40 +352,27 @@ def save_question():
     category=request.form.get("category","").strip()
     question=request.form.get("question","").strip()
     notes=request.form.get("notes","").strip()
+    limit=parse_limit(request.form.get("answer_limit"))
     answers=[(a.strip(),int(p or 0)) for a,p in zip(request.form.getlist("answer[]"),request.form.getlist("points[]")) if a.strip()]
     if not question:
         flash("Question text is required.")
         return redirect(url_for("database"))
     with db() as c:
         if qid:
-            c.execute("UPDATE questions SET category=?,question=?,notes=? WHERE id=?",(category,question,notes,qid))
+            c.execute("UPDATE questions SET category=?,question=?,notes=?,answer_limit=? WHERE id=?",(category,question,notes,limit,qid))
             c.execute("DELETE FROM answers WHERE question_id=?",(qid,))
             target=int(qid)
         else:
-            next_order=c.execute("SELECT COALESCE(MAX(display_order),0)+1 FROM questions").fetchone()[0]
-            target=c.execute("INSERT INTO questions(category,question,notes,display_order) VALUES(?,?,?,?)",(category,question,notes,next_order)).lastrowid
+            target=c.execute("INSERT INTO questions(category,question,notes,answer_limit) VALUES(?,?,?,?)",(category,question,notes,limit)).lastrowid
         for i,(a,p) in enumerate(answers):
             c.execute("INSERT INTO answers(question_id,answer,points,sort_order) VALUES(?,?,?,?)",(target,a,p,i))
     return redirect(url_for("database"))
-
-@app.route("/questions/reorder", methods=["POST"])
-def reorder_questions():
-    payload=request.get_json(silent=True) or {}
-    ids=payload.get("ids", [])
-    if not isinstance(ids, list) or any(not isinstance(x, int) for x in ids):
-        return jsonify(ok=False, error="Invalid question order."), 400
-    with db() as c:
-        existing={row[0] for row in c.execute("SELECT id FROM questions").fetchall()}
-        if len(ids) != len(existing) or set(ids) != existing:
-            return jsonify(ok=False, error="Question list changed. Refresh and try again."), 409
-        c.executemany("UPDATE questions SET display_order=? WHERE id=?", [(i, qid) for i, qid in enumerate(ids, 1)])
-    return jsonify(ok=True)
 
 @app.route("/question/<int:qid>/edit")
 def edit_question(qid):
     with db() as c:
         q=c.execute("SELECT * FROM questions WHERE id=?",(qid,)).fetchone()
-        answers=c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY sort_order,id",(qid,)).fetchall()
+        answers=c.execute("SELECT * FROM answers WHERE question_id=? ORDER BY points DESC,sort_order,id",(qid,)).fetchall()
     return render_template("question_edit.html",q=q,answers=answers)
 
 @app.route("/question/<int:qid>/delete", methods=["POST"])
@@ -351,8 +398,7 @@ def import_excel():
         grouped.setdefault((cat,q),[]).append((a,p))
     with db() as c:
         for (cat,q),ans in grouped.items():
-            next_order=c.execute("SELECT COALESCE(MAX(display_order),0)+1 FROM questions").fetchone()[0]
-            qid=c.execute("INSERT INTO questions(category,question,display_order) VALUES(?,?,?)",(cat,q,next_order)).lastrowid
+            qid=c.execute("INSERT INTO questions(category,question) VALUES(?,?)",(cat,q)).lastrowid
             for i,(a,p) in enumerate(ans):
                 if a: c.execute("INSERT INTO answers(question_id,answer,points,sort_order) VALUES(?,?,?,?)",(qid,a,p,i))
     flash(f"Imported {len(grouped)} questions.")
@@ -365,7 +411,7 @@ def export_excel():
     ws.title="Survey Questions"
     ws.append(["Category","Question","Answer","Points"])
     with db() as c:
-        rows=c.execute("SELECT q.category,q.question,a.answer,a.points FROM questions q LEFT JOIN answers a ON a.question_id=q.id ORDER BY q.display_order,q.id,a.sort_order").fetchall()
+        rows=c.execute("SELECT q.category,q.question,a.answer,a.points FROM questions q LEFT JOIN answers a ON a.question_id=q.id ORDER BY q.id,a.points DESC,a.sort_order,a.id").fetchall()
     for r in rows: ws.append([r["category"],r["question"],r["answer"],r["points"]])
     out=io.BytesIO()
     wb.save(out); out.seek(0)

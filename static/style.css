@@ -3,27 +3,8 @@
 .tvbody{background:radial-gradient(circle at top,#285b91,#081329 70%);color:white;min-height:100vh;padding:24px 4%;font-family:Arial,sans-serif}.tvhead{display:flex;justify-content:space-between;align-items:center;color:#dce7f5;font-size:22px}.brand{color:var(--gold);font-weight:900;letter-spacing:4px;font-size:28px}.tvround{text-align:center;color:var(--gold);letter-spacing:4px;margin-top:22px;font-weight:bold}.tvquestion{text-align:center;font-size:clamp(30px,4vw,58px);margin:10px auto 26px;max-width:1200px}.tvanswers{max-width:1050px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:12px}.tvanswer{height:72px;border:3px solid #d6aa37;background:linear-gradient(90deg,#173b6a,#24558c);border-radius:8px;display:flex;align-items:center;gap:15px;padding:8px 14px;font-size:clamp(18px,2vw,27px);font-weight:bold;text-transform:uppercase}.num{background:#091b36;color:var(--gold);width:42px;height:42px;display:grid;place-items:center;border-radius:5px}.answer{flex:1}.points{color:var(--gold);min-width:40px;text-align:right}.tvleader{max-width:1050px;margin:25px auto 0;background:#08152b99;border:1px solid #55739c;border-radius:10px;padding:14px 20px}.tvleader h2{text-align:center;color:var(--gold);letter-spacing:3px}.tvteams{display:flex;justify-content:center;gap:22px;flex-wrap:wrap}.tvteams div{display:flex;gap:12px;align-items:center;font-size:18px}.tvteams strong{color:var(--gold);font-size:22px}.tvfoot{text-align:center;margin-top:25px;color:#9eb3cf}
 @media(max-width:750px){.grid{grid-template-columns:1fr}.answergrid,.tvanswers{grid-template-columns:1fr}.topline{align-items:flex-start;flex-direction:column}.tvanswer{height:60px}}
 
-/* Vintage railway-station split-flap answer board */
-.splitflap-tv{background:radial-gradient(ellipse at 50% 0%,#26364a 0%,#111923 48%,#070b11 100%);color:#f5e7bd}
-.splitflap-tv .brand{color:#e6b85d;text-shadow:0 0 14px #d49b3c55}
-.splitflap-tv .tvhead{color:#c6cbd0;text-transform:uppercase;letter-spacing:2px;font-size:17px}
-.splitflap-tv .tvround{color:#e6b85d;text-shadow:0 0 12px #d49b3c55}
-.splitflap-tv .tvquestion{color:#f3e6c5;text-shadow:0 3px 0 #000,0 0 20px #d7a34a35}
-.splitflap-tv .tvanswers{max-width:1120px;gap:13px}
-.splitflap-tv .tvanswer{height:82px;padding:9px 13px;gap:14px;border:1px solid #58616a;border-radius:5px;background:linear-gradient(180deg,#252b31 0%,#161b20 48%,#0d1116 50%,#20262c 100%);box-shadow:0 5px 0 #05080b,0 8px 16px #0008,inset 0 1px #ffffff20;position:relative;overflow:hidden;color:#e9dfc8;text-shadow:0 0 8px #e3b85a30}
-.splitflap-tv .tvanswer:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#05080b;box-shadow:0 1px #ffffff12;pointer-events:none}
-.splitflap-tv .tvanswer .num{border-radius:3px;background:#080c10;color:#dcae51;border:1px solid #424950;box-shadow:inset 0 2px 5px #000;font-family:monospace}
-.splitflap-tv .tvanswer .answer{perspective:700px;font-family:'Courier New',monospace;font-weight:700;letter-spacing:1px;text-shadow:0 0 8px #e6bb6740;display:flex;align-items:center;min-width:0;overflow:hidden}
-.splitflap-tv .tvanswer .points{font-family:'Courier New',monospace;color:#efc66e;min-width:52px;font-size:clamp(21px,2.4vw,31px);text-shadow:0 0 10px #d99d3c60}
-.splitflap-tv .tvanswer.is-revealed{border-color:#9a783e}
-.flap-text{display:inline-flex;flex-wrap:nowrap;white-space:pre;perspective:700px}
-.flap-char{display:inline-block;min-width:.58em;height:1.15em;line-height:1.15em;text-align:center;transform-origin:50% 50%;backface-visibility:hidden;position:relative;border-radius:2px}
-.flap-char:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#080b0e;box-shadow:0 1px #ffffff20}
-.flap-char.flap-turning{animation:station-letter-flip 75ms ease-in-out both}
-@keyframes station-letter-flip{0%{transform:rotateX(0);filter:brightness(1)}48%{transform:rotateX(-90deg);filter:brightness(1.8)}52%{transform:rotateX(90deg);filter:brightness(.65)}100%{transform:rotateX(0);filter:brightness(1)}}
-.splitflap-tv .tvleader{background:#090e14;border:1px solid #4b535b;border-radius:5px;box-shadow:0 5px 18px #0008}
-.splitflap-tv .tvleader h2{color:#dcb45f;letter-spacing:4px;font-family:'Courier New',monospace}
-.splitflap-tv .tvteams div{font-family:'Courier New',monospace;color:#e8dfca}
-.splitflap-tv .tvteams strong{color:#efc66e}
-.splitflap-tv .tvfoot{color:#8e969e;letter-spacing:2px;text-transform:uppercase;font-size:11px}
-@media(prefers-reduced-motion:reduce){.flap-char.flipping{animation:none}}
+.standings-board{max-width:1050px;margin:24px auto;display:grid;gap:10px}.standing-row{display:grid;grid-template-columns:65px minmax(0,1fr) auto;align-items:center;gap:20px;background:linear-gradient(90deg,#173b6a,#24558c);border:2px solid #d6aa37;border-radius:10px;padding:12px 22px;font-size:clamp(22px,3vw,42px);font-weight:bold;overflow-wrap:anywhere}.standing-rank,.standing-row strong{color:var(--gold)}.standing-row:first-child{border-width:3px;background:#234b79}.standing-row strong{text-align:right}
+
+/* Ranked boards fill the left column before the right. */
+.column-ranked{grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--answer-rows),auto)}
+@media(max-width:750px){.column-ranked{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-template-rows:none}}

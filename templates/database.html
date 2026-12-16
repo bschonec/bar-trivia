@@ -4,32 +4,9 @@
 <section class="panel"><h2>Import Excel workbook</h2><form method="post" action="/import" enctype="multipart/form-data" class="inline"><input type="file" name="file" accept=".xlsx" required><button>Import questions</button></form><small>Expected columns: Category, Question, Answer, Points. Repeat the question on each answer row.</small></section>
 <section class="panel"><h2>Add a question</h2><form method="post" action="/question/save">
 <div class="inline"><input name="category" placeholder="Category"><input name="question" placeholder="Survey question" required></div>
-<div id="answers"><div class="inline answeredit"><input name="answer[]" placeholder="Answer"><input name="points[]" type="number" placeholder="Points" value="0"></div></div>
+<label>Number of answers to display (0 = all)</label><input type="number" name="answer_limit" min="0" step="1" value="0" required><p class="muted">Enter the popularity count for each answer. Higher counts earn more points and appear first.</p><div id="answers"><div class="inline answeredit"><input name="answer[]" placeholder="Answer"><input name="points[]" type="number" min="0" placeholder="Survey count / points" value="0"></div></div>
 <button type="button" class="secondary" onclick="addAnswer()">Add another answer</button> <button>Save question</button></form></section>
-<section class="panel"><h2>Saved questions ({{questions|length}})</h2><p class="muted">Drag using the ☰ handle to put questions in the order you want. The order saves automatically.</p><div id="orderStatus" class="muted" aria-live="polite"></div><table><thead><tr><th>Order</th><th>Category</th><th>Question</th><th>Answers</th><th></th></tr></thead>
-<tbody id="questionList">
-{% for q in questions %}<tr draggable="true" data-id="{{q.id}}"><td class="dragcell" title="Drag to reorder"><span class="draghandle">☰</span></td><td>{{q.category}}</td><td>{{q.question}}</td><td>{{q.answer_count}}</td><td><a href="/question/{{q.id}}/edit">Edit</a> <form class="inline" method="post" action="/question/{{q.id}}/delete" onsubmit="return confirm('Delete question?')"><button class="danger small">Delete</button></form></td></tr>{% else %}<tr><td colspan="5">No questions yet.</td></tr>{% endfor %}
-</tbody></table></section>
-<style>
-#questionList tr{cursor:grab}#questionList tr.dragging{opacity:.4;background:#e8eef7}#questionList tr.drop-target{border-top:3px solid #3977c3}.dragcell{width:48px;text-align:center}.draghandle{display:inline-block;font-size:21px;color:#64748b;cursor:grab;user-select:none}#orderStatus{min-height:1.4em;margin-bottom:6px}
-</style>
-<script>
-function addAnswer(){let d=document.createElement('div');d.className='inline answeredit';d.innerHTML='<input name="answer[]" placeholder="Answer"><input name="points[]" type="number" placeholder="Points" value="0">';document.getElementById('answers').appendChild(d);}
-const list=document.getElementById('questionList'), status=document.getElementById('orderStatus');let dragged=null;
-if(list){
- list.querySelectorAll('tr[draggable="true"]').forEach(row=>{
-  row.addEventListener('dragstart',e=>{dragged=row;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',row.dataset.id)});
-  row.addEventListener('dragend',()=>{row.classList.remove('dragging');list.querySelectorAll('.drop-target').forEach(x=>x.classList.remove('drop-target'));dragged=null});
-  row.addEventListener('dragover',e=>{e.preventDefault();if(!dragged||dragged===row)return;const r=row.getBoundingClientRect();const after=e.clientY>r.top+r.height/2;row.classList.add('drop-target');list.insertBefore(dragged,after?row.nextSibling:row)});
-  row.addEventListener('dragleave',()=>row.classList.remove('drop-target'));
-  row.addEventListener('drop',e=>{e.preventDefault();row.classList.remove('drop-target')});
- });
- list.addEventListener('dragend', async ()=>{
-  if(!dragged){const ids=[...list.querySelectorAll('tr[data-id]')].map(r=>Number(r.dataset.id));status.textContent='Saving order…';
-   try{const response=await fetch('/questions/reorder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save order');status.textContent='Order saved.';}
-   catch(err){status.textContent=err.message;}
-  }
- });
-}
-</script>
+<section class="panel"><h2>Saved questions ({{questions|length}})</h2><table><tr><th>Category</th><th>Question</th><th>Answers</th><th></th></tr>
+{% for q in questions %}<tr><td>{{q.category}}</td><td>{{q.question}}</td><td>{{q.answer_count}}</td><td><a href="/question/{{q.id}}/edit">Edit</a> <form class="inline" method="post" action="/question/{{q.id}}/delete" onsubmit="return confirm('Delete question?')"><button class="danger small">Delete</button></form></td></tr>{% else %}<tr><td colspan="4">No questions yet.</td></tr>{% endfor %}</table></section>
+<script>function addAnswer(){let d=document.createElement('div');d.className='inline answeredit';d.innerHTML='<input name="answer[]" placeholder="Answer"><input name="points[]" type="number" min="0" placeholder="Survey count / points" value="0">';document.getElementById('answers').appendChild(d);}</script>
 {% endblock %}

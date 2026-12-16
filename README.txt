@@ -13,7 +13,6 @@ FEATURES IN THIS VERSION
 - All-teams-answer and traditional-turn round labels
 - Survey-point and manual-award scoring
 - Add/edit/delete survey questions and answers
-- Drag-and-drop question ordering; the saved order is used in the host question list and Excel export
 - SQLite database stored in family_feud.db
 - Excel import and export
 - Separate host console and TV display
@@ -31,9 +30,6 @@ INSTALLATION
 4. A browser opens at http://127.0.0.1:5000.
 5. Create a game, add teams, and open the TV display in a second browser
    window. Drag that window to the TV and press F11 for full screen.
-
-QUESTION ORDERING
-In Question Database, drag a question by the ☰ handle and drop it where you want. The new order saves automatically and is used when selecting questions for a game and when exporting to Excel. Newly added or imported questions are placed at the end.
 
 EXCEL QUESTION DATABASE
 Use the "Download Excel template" button in Question Database.
@@ -56,7 +52,10 @@ NOTES / CURRENT LIMITATIONS
 - Strike counter supports three strikes and reset. The steal control awards
   the sum of the round's answer values to the selected team and closes the round.
 - Game history records each game's teams, totals and rankings in SQLite.
-- The TV page refreshes every four seconds.
+- The TV page refreshes every second. The host can switch between the
+  answer board and full-screen team standings in the same TV window.
+  Closing a round (or awarding a steal) shows standings; starting a new
+  round returns to the answer board. Reveal all does not switch screens.
 - There is no authentication because this is intended for one local host
   computer. Do not expose it directly to the public internet.
 - Back up family_feud.db regularly. It contains your questions and game data.
@@ -66,3 +65,19 @@ Close the app and copy family_feud.db to a safe location.
 
 STOP
 Close the command window running the application.
+
+POPULARITY SCORING
+The existing Points field is the survey popularity count and the score awarded.
+Answers are ranked by descending points on the host, TV, database editor and export.
+Equal counts retain their original order. New rounds copy the current database values;
+existing round scores are not recalculated. Historical response collection is not included.
+
+Answer display limits: Set a number on each saved question (0 = all). Override it before starting a round. Only the highest popularity answers are copied to the round; other database answers remain intact. Existing questions default to all. Excel imports default to all; exports retain all answers but do not include the display setting. Manually adding a round answer can extend the board.
+
+TEAM RESPONSES: Select a team, then click an existing answer or enter a new one.
+Each distinct answer per team per round adds one to the saved popularity count.
+Only answers on the frozen round board earn survey points; manual mode earns none automatically.
+All-teams mode allows multiple teams to score the same answer; traditional mode awards it once.
+New answers are saved for future rounds without changing the TV board. Reveal separately.
+
+Answer layout: host assignment buttons, host reveal controls and TV board fill the left column first, then the right. Narrow screens use a single column.
