@@ -8,3 +8,40 @@
 /* Ranked boards fill the left column before the right. */
 .column-ranked{grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--answer-rows),auto)}
 @media(max-width:750px){.column-ranked{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-template-rows:none}}
+.flip-letter{display:inline-block;white-space:pre;transform-origin:center}.flipping{animation:letterflip 24ms linear infinite}@keyframes letterflip{from{transform:rotateX(-70deg)}to{transform:rotateX(0)}}tr[data-id]{cursor:grab}
+.team-pool{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.team-chip{padding:10px;border:1px solid #718096;border-radius:6px;cursor:grab}.team-chip input{width:auto}.team-chip[draggable=false]{opacity:.55;cursor:not-allowed}.drop-answer{padding:8px;border:1px dashed #718096;border-radius:6px}.drop-answer button{width:100%}.drop-answer.drop-hover{outline:3px solid #eab308}.assigned-teams{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.assigned-teams span{padding:4px 7px;border:1px solid #718096;border-radius:5px;font-size:.85em}
+.assigned-chip{cursor:grab}.assigned-teams .remove-response{width:auto;padding:0 5px;margin-left:4px}.team-pool.drop-hover{outline:3px solid #eab308}
+
+/* TV boards expand to their content without a maximum width. */
+.tvbody{padding-inline:2.5%;overflow-x:auto}
+.tvanswers{width:max-content;min-width:0;max-width:none}
+.standings-board{width:max-content;min-width:0;max-width:none;margin-inline:auto}
+.tvanswers.column-ranked{grid-auto-flow:column;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-rows:repeat(var(--answer-rows),auto)}
+.tvanswer{height:auto;min-height:72px;min-width:max-content;gap:15px;padding:10px 12px;white-space:nowrap}
+.tvanswer .num{flex:0 0 42px}
+.tvanswer .points{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tvanswer .answer{min-width:max-content;white-space:nowrap;overflow-wrap:normal;line-height:1.2;position:relative}
+/* Reserve the full answer width even before its reveal, without showing it. */
+.tvanswer .answer::before{content:attr(data-sizing-text);display:block;height:0;visibility:hidden;pointer-events:none}
+.standings-board{grid-template-columns:65px max-content minmax(4ch,max-content);column-gap:0}
+.standing-row{grid-column:1/-1;grid-template-columns:subgrid;gap:20px;min-width:max-content;white-space:nowrap;overflow-wrap:normal}
+.standing-name{min-width:max-content;white-space:nowrap;overflow-wrap:normal;line-height:1.2}
+.standing-row strong,.standing-rank{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:750px){.tvanswer{min-height:60px}.standing-row{padding:10px;gap:8px}}
+
+/* Equal intrinsic-width TV columns; standings remain one aligned list. */
+.tvanswers.column-ranked{width:max-content;grid-template-columns:repeat(2,minmax(max-content,1fr))}
+.tvanswers.column-ranked:has(> .tvanswer:only-child){grid-template-columns:minmax(max-content,1fr)}
+
+/* Game-show reveal: full panel rotation, gold sweep, delayed score. */
+.tvanswer.rolling-reveal{position:relative;isolation:isolate;overflow:hidden;animation:feudPanel 780ms cubic-bezier(.18,.72,.22,1) both}
+.tvanswer.rolling-reveal::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:linear-gradient(110deg,transparent 30%,#fff4bc88 47%,#ffd66b55 53%,transparent 70%);transform:translateX(-110%);animation:feudSweep 620ms 420ms ease-out both}
+.tvanswer.rolling-reveal .answer{animation:feudText 780ms both}
+.tvanswer.rolling-reveal .points{animation:feudScore 360ms 720ms cubic-bezier(.18,.85,.3,1.35) both}
+@keyframes feudPanel{0%{transform:perspective(900px) rotateX(0);filter:brightness(1)}36%{transform:perspective(900px) rotateX(-90deg);filter:brightness(.65)}37%{transform:perspective(900px) rotateX(90deg);filter:brightness(.8)}78%{transform:perspective(900px) rotateX(-7deg);filter:brightness(1.25);box-shadow:0 0 24px #f5c84b99}100%{transform:perspective(900px) rotateX(0);filter:brightness(1);box-shadow:0 0 0 transparent}}
+@keyframes feudText{0%,36%{opacity:0}37%,100%{opacity:1}}
+@keyframes feudSweep{to{transform:translateX(110%)}}
+@keyframes feudScore{0%{opacity:0;transform:scale(.45)}65%{opacity:1;transform:scale(1.18);text-shadow:0 0 12px #ffd66b}100%{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.tvanswer.rolling-reveal,.tvanswer.rolling-reveal::after,.tvanswer.rolling-reveal .answer,.tvanswer.rolling-reveal .points{animation:none}.tvanswer.rolling-reveal::after{display:none}}
+
+header{gap:20px;flex-wrap:wrap}header nav{margin-left:auto;flex-wrap:wrap}.app-version{margin-left:auto;white-space:nowrap;color:var(--gold);font-weight:bold;font-size:14px}.reveal-settings{border:2px solid var(--gold)}.reveal-style-form select{flex:0 1 auto;min-width:240px;max-width:100%}

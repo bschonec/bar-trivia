@@ -1,9 +1,1 @@
-<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="1"><link rel="stylesheet" href="/static/style.css"><title>{{game.name}} · TV</title></head>
-<body class="tvbody"><div class="tvhead"><div class="brand">BAR FEUD</div><div>{{game.name}}</div></div>
-{% if game.tv_view == 'standings' %}
-<h1 class="tvquestion">TEAM STANDINGS</h1><div class="standings-board">{% for t in teams %}<div class="standing-row"><span class="standing-rank">{{loop.index}}</span><span>{{t.name}}</span><strong>{{t.total}}</strong></div>{% else %}<p>No teams yet.</p>{% endfor %}</div>
-{% else %}{% if active_round %}<div class="tvround">ROUND {{active_round.round_number}}</div><h1 class="tvquestion">{{active_round.question_text}}</h1>
-<div class="tvanswers column-ranked" style="--answer-rows: {{ [1, (answers|length + 1) // 2]|max }}">{% for a in answers %}<div class="tvanswer"><span class="num">{{loop.index}}</span><span class="answer">{% if a.revealed %}{{a.answer_text}}{% else %}　　　　　　　　　{% endif %}</span><span class="points">{% if a.revealed %}{{a.points}}{% endif %}</span></div>{% endfor %}</div>
-{% else %}<h1 class="tvquestion">Welcome to Bar Feud!</h1>{% endif %}
-{% endif %}
-<div class="tvfoot">Hosted live · Good luck!</div></body></html>
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/static/style.css"><title>{{game.name}} · TV</title></head><body class="tvbody"><div class="tvhead"><div class="brand">BAR FEUD</div><div>{{game.name}}</div></div><div id="board"></div><div class="tvfoot">Hosted live · Good luck!</div><script src="/static/tv.js"></script><script>startTV({{game.id}})</script></body></html>
