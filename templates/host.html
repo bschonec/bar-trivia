@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% block body %}
+<div class="topline"><div><h1>{{game.name}}</h1><p class="muted">Host console · {{game.format}} format · {{game.scoring}} scoring</p></div>
+<a class="button" target="_blank" href="/game/{{game.id}}/tv">Open TV display ↗</a></div>
+<section class="panel reveal-settings"><h2>Answer Reveal Style</h2><form method="post" action="/game/{{game.id}}/reveal-style" class="inline reveal-style-form"><label for="reveal-style">Answer Reveal Style</label><select id="reveal-style" name="style"><option value="subway" {% if game.reveal_style == 'subway' %}selected{% endif %}>Subway Board</option><option value="rolling" {% if game.reveal_style == 'rolling' %}selected{% endif %}>Family Feud – Rolling Reveal</option></select><button>Apply reveal style</button></form></section><section class="panel"><h2>TV screen control</h2><p class="muted">Currently showing: {{game.tv_view|capitalize}}</p><form method="post" action="/game/{{game.id}}/tv-view" class="inline"><button name="view" value="answers">Show answers</button><button name="view" value="standings">Show team standings</button></form></section>
+<div class="grid">
+<section class="panel"><h2>Teams <small>({{teams|length}})</small></h2>
+<a class="button" href="/game/{{game.id}}/teams">Manage team names</a><ol class="teamlist">{% for t in teams %}<li><span><b>{{t.name}}</b><small>{{t.total}} points</small></span>
+<form method="post" action="/game/{{game.id}}/score/{{t.id}}/adjust" class="inline compact"><input name="points" type="number" placeholder="+/-" required><button class="secondary">Adjust</button></form></li>{% endfor %}</ol>
+</section>
+<section class="panel"><h2>Start a round</h2><form method="post" action="/game/{{game.id}}/round">
+<<<<<<< HEAD
+<label>Question from database</label><select name="question_id" id="round-question"><option value="">— Choose saved question —</option>{% for q in questions %}<option value="{{q.id}}">{{q.category}} · {{q.question}}</option>{% endfor %}</select>
+<label>Number of answers to display (0 = all)</label><input type="number" name="answer_limit" id="round-answer-limit" min="0" step="1" value="{{game.answer_limit}}" placeholder="0 = all" required><label>Maximum answers per team (0 = unlimited)</label><input type="number" name="max_answers" min="0" step="1" value="{{game.max_answers}}" required><label>Or enter a one-off question</label><input name="custom_question" placeholder="Optional custom question">
+=======
+<label>Question from database</label><select name="question_id"><option value="">— Choose saved question —</option>{% for q in questions %}<option value="{{q.id}}">{{q.category}} · {{q.question}} ({{q.answer_limit if q.answer_limit else "all"}} answers)</option>{% endfor %}</select>
+<label>Number of answers to display (optional override)</label><input type="number" name="answer_limit" min="0" step="1" placeholder="Use saved setting; 0 = all"><label>Maximum answers per team (0 = unlimited)</label><input type="number" name="max_answers" min="0" step="1" value="{{game.max_answers}}" required><label>Or enter a one-off question</label><input name="custom_question" placeholder="Optional custom question">
+>>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
+<div class="inline"><select name="format"><option value="all">All teams answer</option><option value="traditional">Traditional team turns</option></select>
+<select name="scoring"><option value="survey">Popularity-based survey points</option><option value="manual">Host-awarded points</option><option value="both">Both</option></select></div><button>Start round</button></form>
+</section></div>
+<script>
+(()=>{const limit=document.getElementById('round-answer-limit');const key='bar-feud:answer-limit:'+location.pathname;try{const saved=sessionStorage.getItem(key);if(saved!==null && /^\d+$/.test(saved))limit.value=saved;limit.addEventListener('input',()=>{if(limit.validity.valid && limit.value!=='')sessionStorage.setItem(key,limit.value);});limit.form.addEventListener('submit',()=>sessionStorage.removeItem(key));}catch(_){} })();
+</script>
+{% if active_round %}
+<<<<<<< HEAD
+<section class="panel current"><div class="topline"><div><span class="eyebrow">ROUND {{active_round.round_number}}</span><h2>{{active_round.question_text}}</h2></div><span class="pill">{{active_round.scoring}} scoring</span></div>
+=======
+<section class="panel current"><div class="topline"><div><span class="eyebrow">ROUND {{active_round.round_number}}</span><h2>{{active_round.question_text}}</h2></div><span class="pill">{{active_round.scoring}} scoring · {{active_round.strikes}} / 3 strikes</span></div>
+>>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
+<h3 id="assign-controls">Assign team answers</h3>
+<form method="post" action="/round/{{active_round.id}}/max-answers" class="inline"><label>Maximum answers per team (0 = unlimited)</label><input type="number" name="max_answers" min="0" step="1" value="{{active_round.max_answers}}" required><button>Apply limit</button></form>
+<form method="post" action="/round/{{active_round.id}}/add-answer" class="inline addanswer"><input name="answer" placeholder="New answer for drag-and-drop" required><button class="secondary">Add answer to scoring list</button></form>
+<form method="post" action="/round/{{active_round.id}}/submit-answer" id="response-form">
+<p>Drag a team onto an answer. Move an assigned team to another answer, or drop it back into the team list to remove it. You can also click ×.</p><div class="team-pool" id="return-teams">{% for t in teams %}{% set n=responses|selectattr('team_id','equalto',t.id)|list|length %}{% set full=active_round.max_answers and n>=active_round.max_answers %}<label class="team-chip" draggable="{{'false' if full else 'true'}}" data-team="{{t.id}}"><input type="radio" name="team_id" value="{{t.id}}" required {% if full %}disabled{% elif selected_team==t.id %}checked{% endif %}> {{t.name}} <small>{{n}} / {{active_round.max_answers or '∞'}}</small></label>{% endfor %}</div>
+<div class="answergrid column-ranked" style="--answer-rows: {{ [1, (choices|length + 1) // 2]|max }}">{% for a in choices %}<div class="drop-answer" data-answer="{{a.id}}"><button type="submit" name="answer_id" value="{{a.id}}">{{a.answer}} ({{a.points}} popularity)</button><div class="assigned-teams">{% for r in responses if r.answer_text == a.answer %}<span class="assigned-chip" draggable="true" data-team="{{r.team_id}}" data-response="{{r.id}}">{{r.team_name}} · {{r.points}} pts <button type="button" class="remove-response" data-response="{{r.id}}" aria-label="Remove {{r.team_name}}">×</button></span>{% endfor %}</div></div>{% endfor %}</div>
+<p>Or select a team and enter a new answer</p><div class="inline"><input name="answer" placeholder="New answer"><button>Save new answer</button></div></form>
+<h3>Recorded responses</h3>{% for r in responses %}<p>{{r.team_name}} — {{r.answer_text}} ({{r.points}} pts) <button type="button" class="remove-response" data-response="{{r.id}}">×</button></p>{% else %}<p>No responses yet.</p>{% endfor %}
+<h3 id="reveal-controls">TV answer reveal controls</h3><div class="answergrid column-ranked" style="--answer-rows: {{ [1, (answers|length + 1) // 2]|max }}">{% for a in answers %}<div class="answercard {% if a.revealed %}revealed{% endif %}">
+<div><b>{{loop.index}}</b> {{a.answer_text}}{% if a.awarded %}<small class="awarded-tag"> · POINTS AWARDED</small>{% endif %}</div><strong>{{a.points}}</strong>
+<form method="post" action="/round/{{active_round.id}}/reveal/{{a.id}}"><button class="secondary small">{% if a.revealed %}Hide{% else %}Reveal{% endif %}</button></form>
+</div>{% endfor %}</div>
+<div class="inline actions"><form method="post" action="/round/{{active_round.id}}/reveal-all"><button class="secondary">Reveal all</button></form>
+<form method="post" action="/round/{{active_round.id}}/hide-all"><button class="secondary">Hide all</button></form>
+<form method="post" action="/round/{{active_round.id}}/close"><button class="danger">Close round &amp; show standings</button></form></div>
+<h3>Host awards / manual scoring</h3><form method="post" action="/game/{{game.id}}/award" class="inline">
+<select name="team_id" required><option value="">Choose team</option>{% for t in teams %}<option value="{{t.id}}">{{t.name}}</option>{% endfor %}</select>
+<input name="points" type="number" placeholder="Points (+ or -)" required><input name="note" placeholder="Reason / answer"><button>Award points</button></form>
+
+</section>
+{% else %}<section class="panel"><p>No active round. Start one above.</p></section>{% endif %}
+<div class="grid"><section class="panel"><h2>Leaderboard</h2><ol class="leaderboard">{% for t in teams %}<li><span>{{t.name}}</span><b>{{t.total}}</b></li>{% else %}<p>Add teams to begin.</p>{% endfor %}</ol></section>
+<section class="panel"><h2>Recent scoring activity</h2>{% for h in history %}<p>{{h.team_name}}: <b>{{h.points}} pts</b> <small>Round {{h.round_number}} · {{h.note}}</small></p>{% else %}<p>No awards yet.</p>{% endfor %}</section></div>
+<form method="post" action="/game/{{game.id}}/close" onsubmit="return confirm('Close this game?')"><button class="danger">End game</button></form>
+<script src="{{ url_for('static', filename='host-scroll.js') }}"></script>
+<script src="{{ url_for('static', filename='host-drag.js') }}"></script>
+{% endblock %}

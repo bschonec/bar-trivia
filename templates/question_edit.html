@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<h1>Edit survey question</h1><section class="panel"><form method="post" action="/question/save">
+<input type="hidden" name="id" value="{{q.id}}"><div class="inline"><input name="category" value="{{q.category}}" placeholder="Category"><input name="question" value="{{q.question}}" required></div>
+<label>Number of answers to display (0 = all)</label><input type="number" name="answer_limit" min="0" step="1" value="{{q.answer_limit}}" required><p class="muted">Enter the popularity count for each answer. Higher counts earn more points and appear first.</p><div id="answers">{% for a in answers %}<div class="inline answeredit"><input name="answer[]" value="{{a.answer}}" placeholder="Answer"><input name="points[]" type="number" min="0" value="{{a.points}}" placeholder="Survey count / points"></div>{% endfor %}</div>
+<button type="button" class="secondary" onclick="addAnswer()">Add answer</button> <button>Save changes</button></form></section>
+<script>function addAnswer(){let d=document.createElement('div');d.className='inline answeredit';d.innerHTML='<input name="answer[]" placeholder="Answer"><input name="points[]" type="number" min="0" placeholder="Survey count / points" value="0">';document.getElementById('answers').appendChild(d);}</script>
+{% endblock %}
