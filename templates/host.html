@@ -8,13 +8,8 @@
 <form method="post" action="/game/{{game.id}}/score/{{t.id}}/adjust" class="inline compact"><input name="points" type="number" placeholder="+/-" required><button class="secondary">Adjust</button></form></li>{% endfor %}</ol>
 </section>
 <section class="panel"><h2>Start a round</h2><form method="post" action="/game/{{game.id}}/round">
-<<<<<<< HEAD
 <label>Question from database</label><select name="question_id" id="round-question"><option value="">— Choose saved question —</option>{% for q in questions %}<option value="{{q.id}}">{{q.category}} · {{q.question}}</option>{% endfor %}</select>
 <label>Number of answers to display (0 = all)</label><input type="number" name="answer_limit" id="round-answer-limit" min="0" step="1" value="{{game.answer_limit}}" placeholder="0 = all" required><label>Maximum answers per team (0 = unlimited)</label><input type="number" name="max_answers" min="0" step="1" value="{{game.max_answers}}" required><label>Or enter a one-off question</label><input name="custom_question" placeholder="Optional custom question">
-=======
-<label>Question from database</label><select name="question_id"><option value="">— Choose saved question —</option>{% for q in questions %}<option value="{{q.id}}">{{q.category}} · {{q.question}} ({{q.answer_limit if q.answer_limit else "all"}} answers)</option>{% endfor %}</select>
-<label>Number of answers to display (optional override)</label><input type="number" name="answer_limit" min="0" step="1" placeholder="Use saved setting; 0 = all"><label>Maximum answers per team (0 = unlimited)</label><input type="number" name="max_answers" min="0" step="1" value="{{game.max_answers}}" required><label>Or enter a one-off question</label><input name="custom_question" placeholder="Optional custom question">
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
 <div class="inline"><select name="format"><option value="all">All teams answer</option><option value="traditional">Traditional team turns</option></select>
 <select name="scoring"><option value="survey">Popularity-based survey points</option><option value="manual">Host-awarded points</option><option value="both">Both</option></select></div><button>Start round</button></form>
 </section></div>
@@ -22,11 +17,7 @@
 (()=>{const limit=document.getElementById('round-answer-limit');const key='bar-feud:answer-limit:'+location.pathname;try{const saved=sessionStorage.getItem(key);if(saved!==null && /^\d+$/.test(saved))limit.value=saved;limit.addEventListener('input',()=>{if(limit.validity.valid && limit.value!=='')sessionStorage.setItem(key,limit.value);});limit.form.addEventListener('submit',()=>sessionStorage.removeItem(key));}catch(_){} })();
 </script>
 {% if active_round %}
-<<<<<<< HEAD
 <section class="panel current"><div class="topline"><div><span class="eyebrow">ROUND {{active_round.round_number}}</span><h2>{{active_round.question_text}}</h2></div><span class="pill">{{active_round.scoring}} scoring</span></div>
-=======
-<section class="panel current"><div class="topline"><div><span class="eyebrow">ROUND {{active_round.round_number}}</span><h2>{{active_round.question_text}}</h2></div><span class="pill">{{active_round.scoring}} scoring · {{active_round.strikes}} / 3 strikes</span></div>
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
 <h3 id="assign-controls">Assign team answers</h3>
 <form method="post" action="/round/{{active_round.id}}/max-answers" class="inline"><label>Maximum answers per team (0 = unlimited)</label><input type="number" name="max_answers" min="0" step="1" value="{{active_round.max_answers}}" required><button>Apply limit</button></form>
 <form method="post" action="/round/{{active_round.id}}/add-answer" class="inline addanswer"><input name="answer" placeholder="New answer for drag-and-drop" required><button class="secondary">Add answer to scoring list</button></form>

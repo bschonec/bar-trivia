@@ -12,7 +12,6 @@
 .team-pool{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.team-chip{padding:10px;border:1px solid #718096;border-radius:6px;cursor:grab}.team-chip input{width:auto}.team-chip[draggable=false]{opacity:.55;cursor:not-allowed}.drop-answer{padding:8px;border:1px dashed #718096;border-radius:6px}.drop-answer button{width:100%}.drop-answer.drop-hover{outline:3px solid #eab308}.assigned-teams{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.assigned-teams span{padding:4px 7px;border:1px solid #718096;border-radius:5px;font-size:.85em}
 .assigned-chip{cursor:grab}.assigned-teams .remove-response{width:auto;padding:0 5px;margin-left:4px}.team-pool.drop-hover{outline:3px solid #eab308}
 
-<<<<<<< HEAD
 /* TV boards expand to their content without a maximum width. */
 .tvbody{padding-inline:2.5%;overflow-x:auto}
 .tvanswers{width:max-content;min-width:0;max-width:none}
@@ -46,16 +45,3 @@
 @media(prefers-reduced-motion:reduce){.tvanswer.rolling-reveal,.tvanswer.rolling-reveal::after,.tvanswer.rolling-reveal .answer,.tvanswer.rolling-reveal .points{animation:none}.tvanswer.rolling-reveal::after{display:none}}
 
 header{gap:20px;flex-wrap:wrap}header nav{margin-left:auto;flex-wrap:wrap}.app-version{margin-left:auto;white-space:nowrap;color:var(--gold);font-weight:bold;font-size:14px}.reveal-settings{border:2px solid var(--gold)}.reveal-style-form select{flex:0 1 auto;min-width:240px;max-width:100%}
-=======
-/* TV wide layout: reserve score space and allow long names/answers to wrap. */
-.tvbody{padding-inline:2.5%}
-.tvanswers,.standings-board{width:100%;max-width:none}
-.tvanswer{height:auto;min-height:72px;min-width:0;gap:clamp(6px,1vw,15px);padding:10px 12px}
-.tvanswer .num{flex:0 0 42px}
-.tvanswer .points{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums}
-.tvanswer .answer{min-width:0;overflow-wrap:anywhere;line-height:1.2}
-.standing-row{grid-template-columns:clamp(42px,5vw,85px) minmax(0,1fr) minmax(4ch,auto);gap:clamp(8px,1.5vw,24px);min-width:0}
-.standing-name{min-width:0;overflow-wrap:anywhere;line-height:1.2}
-.standing-row strong,.standing-rank{white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:750px){.tvanswer{min-height:60px}.standing-row{padding:10px;gap:8px}}
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7

@@ -1,9 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bar Feud Host</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
-<<<<<<< HEAD
 <body><header><a href="/">BAR FEUD</a><nav><a href="/">Home</a><a href="/database">Question Database</a><a href="/history">Game History</a><a href="/responses">Answer History</a></nav><span class="app-version">v{{ app_version }}</span></header>
-=======
-<body><header><a href="/">BAR FEUD</a><nav><a href="/">Home</a><a href="/database">Question Database</a><a href="/history">Game History</a><a href="/responses">Answer History</a></nav></header>
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
 <main>{% with messages=get_flashed_messages() %}{% if messages %}<div class="flash">{% for m in messages %}{{m}}{% endfor %}</div>{% endif %}{% endwith %}{% block body %}{% endblock %}</main>
 <footer>Local host-controlled game · Your data stays on this computer</footer></body></html>

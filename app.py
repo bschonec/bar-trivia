@@ -82,11 +82,7 @@ def init_db():
             answer_text TEXT NOT NULL, answer_key TEXT NOT NULL, points INTEGER NOT NULL,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(round_id,team_id,answer_key))""")
         c.execute("CREATE TABLE IF NOT EXISTS answer_aliases(question_id INTEGER REFERENCES questions(id) ON DELETE CASCADE, alias_key TEXT, target_key TEXT, PRIMARY KEY(question_id,alias_key))")
-<<<<<<< HEAD
         for table, column, definition in [("games", "reveal_style", "TEXT NOT NULL DEFAULT 'subway'"), ("games", "answer_limit", "INTEGER NOT NULL DEFAULT 6"), ("rounds", "tv_answer_limit", "INTEGER"), ("round_answers", "dynamic_points", "INTEGER NOT NULL DEFAULT 0"), ("rounds", "max_answers", "INTEGER NOT NULL DEFAULT 1"), ("games", "max_answers", "INTEGER NOT NULL DEFAULT 1"), ("questions", "display_order", "INTEGER NOT NULL DEFAULT 0"), ("questions", "answer_limit", "INTEGER NOT NULL DEFAULT 6"), ("games", "tv_view", "TEXT NOT NULL DEFAULT 'answers'"), ("rounds", "strikes", "INTEGER NOT NULL DEFAULT 0"), ("round_answers", "awarded", "INTEGER NOT NULL DEFAULT 0")]:
-=======
-        for table, column, definition in [("rounds", "tv_answer_limit", "INTEGER"), ("round_answers", "dynamic_points", "INTEGER NOT NULL DEFAULT 0"), ("rounds", "max_answers", "INTEGER NOT NULL DEFAULT 0"), ("games", "max_answers", "INTEGER NOT NULL DEFAULT 0"), ("questions", "display_order", "INTEGER NOT NULL DEFAULT 0"), ("questions", "answer_limit", "INTEGER NOT NULL DEFAULT 0"), ("games", "tv_view", "TEXT NOT NULL DEFAULT 'answers'"), ("rounds", "strikes", "INTEGER NOT NULL DEFAULT 0"), ("round_answers", "awarded", "INTEGER NOT NULL DEFAULT 0")]:
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
             try: c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
             except sqlite3.OperationalError: pass
         # Legacy rounds did not persist the override; recover the saved question limit.
@@ -218,17 +214,11 @@ def new_round(game_id):
             qtext=custom
             qid=c.execute("INSERT INTO questions(question,category,answer_limit) VALUES(?,?,6)",(custom,"Custom")).lastrowid
             ans=[]
-            limit=parse_limit(request.form.get("answer_limit"))
         else:
             return redirect(url_for("host",game_id=game_id))
         c.execute("UPDATE rounds SET status='closed' WHERE game_id=? AND status='active'",(game_id,))
-<<<<<<< HEAD
         maximum=parse_limit(request.form.get("max_answers", "1") or "1")
         c.execute("UPDATE games SET max_answers=?,answer_limit=? WHERE id=?",(maximum,limit,game_id))
-=======
-        maximum=parse_limit(request.form.get("max_answers"))
-        c.execute("UPDATE games SET max_answers=? WHERE id=?",(maximum,game_id))
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
         cur=c.execute("INSERT INTO rounds(game_id,question_id,round_number,question_text,scoring,format,max_answers,tv_answer_limit) VALUES(?,?,?,?,?,?,?,?)",
                       (game_id,qid or None,prev+1,qtext,scoring,fmt,maximum,limit))
         rid=cur.lastrowid
@@ -267,11 +257,7 @@ def add_round_answer(round_id):
         if answer:
             qid=r["question_id"]
             if not qid:
-<<<<<<< HEAD
                 qid=c.execute("INSERT INTO questions(question,category,answer_limit) VALUES(?,?,6)",(r["question_text"],"Custom")).lastrowid
-=======
-                qid=c.execute("INSERT INTO questions(question,category) VALUES(?,?)",(r["question_text"],"Custom")).lastrowid
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
                 c.execute("UPDATE rounds SET question_id=? WHERE id=?",(qid,round_id))
             key=answer_key(answer)
             alias=c.execute("SELECT target_key FROM answer_aliases WHERE question_id=? AND alias_key=?",(qid,key)).fetchone()
@@ -292,11 +278,7 @@ def answer_key(value):
 
 @app.route("/round/<int:round_id>/max-answers", methods=["POST"])
 def set_max_answers(round_id):
-<<<<<<< HEAD
     maximum=parse_limit(request.form.get("max_answers", "1") or "1")
-=======
-    maximum=parse_limit(request.form.get("max_answers"))
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         r=c.execute("SELECT * FROM rounds WHERE id=? AND status='active'",(round_id,)).fetchone()

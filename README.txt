@@ -109,7 +109,6 @@ Version 2.0.12: Host TV reveal controls and bulk reveal/hide use the same live r
 Version 2.0.13: Fix team rename redirect rendering by parsing focus_team in Python rather than Jinja. Preserve cursor restoration.
 
 Version 2.0.14: Wider TV answer and standings boards; long names and answers scale and wrap without overlapping scores.
-<<<<<<< HEAD
 
 Version 2.0.15: TV answer and standings boxes grow to fit full text, without maximum width, wrapping or label font shrinking. Hidden answers reserve their full width; very long content can require horizontal scrolling.
 
@@ -130,5 +129,3 @@ Version 2.0.22: Select Subway Board or Family Feud rolling reveal in TV screen c
 Version 2.0.23: Prominent Answer Reveal Style panel at top of host console; explicit Apply reveal style button; version shown in upper-right header on management pages.
 
 Version 2.0.24: Enhanced Family Feud rolling reveal with full-panel 3D rotation, gold sweep and delayed score animation. Subway style unchanged.
-=======
->>>>>>> 61f00cfa9be3dae567f8cd6961d4716dd43329a7
